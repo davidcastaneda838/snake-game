@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEON//SERPENT — Cyberpunk Snake</title>
+<style>
+  @import url('data:text/css,');
+  :root {
+    --neon-cyan: #00fff7;
+    --neon-magenta: #ff00e6;
+    --neon-lime: #aaff00;
+    --neon-yellow: #ffe600;
+    --bg-dark: #05010d;
+    --panel: rgba(10, 5, 25, 0.85);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg-dark);
+    font-family: 'Courier New', monospace;
+    color: var(--neon-cyan);
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* animated grid background */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background:
+      linear-gradient(rgba(0,255,247,0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,0,230,0.05) 1px, transparent 1px);
+    background-size: 40px 40px;
+    animation: gridScroll 20s linear infinite;
+    pointer-events: none;
+    z-index: 0;
+  }
+  @keyframes gridScroll {
+    from { background-position: 0 0, 0 0; }
+    to   { background-position: 0 40px, 40px 0; }
+  }
+
+  /* scanlines */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(0,0,0,0.15) 0px,
+      rgba(0,0,0,0.15) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  #wrap {
+    position: relative;
+    z-index: 1;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 10px;
+  }
+
+  h1 {
+    font-size: clamp(22px, 5vw, 44px);
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    color: var(--neon-cyan);
+    text-shadow: 0 0 8px var(--neon-cyan), 0 0 24px var(--neon-cyan), 0 0 2px #fff;
+    animation: flicker 4s infinite;
+  }
+  h1 span { color: var(--neon-magenta); text-shadow: 0 0 8px var(--neon-magenta), 0 0 24px var(--neon-magenta); }
+
+  @keyframes flicker {
+    0%, 93%, 95%, 100% { opacity: 1; }
+    94% { opacity: 0.55; }
+    96% { opacity: 0.8; }
+    97% { opacity: 0.4; }
+  }
+
+  #hud {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    justify-content: center;
+    background: var(--panel);
+    border: 1px solid var(--neon-cyan);
+    box-shadow: 0 0 12px rgba(0,255,247,0.35), inset 0 0 12px rgba(0,255,247,0.1);
+    padding: 8px 16px;
+    font-size: 14px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  #hud .val { color: var(--neon-yellow); text-shadow: 0 0 6px var(--neon-yellow); }
+  #hud .lvl { color: var(--neon-lime); text-shadow: 0 0 6px var(--neon-lime); }
+  #hud .hi  { color: var(--neon-magenta); text-shadow: 0 0 6px var(--neon-magenta); }
+
+  #stage {
+    position: relative;
+    border: 2px solid var(--neon-cyan);
+    box-shadow: 0 0 20px rgba(0,255,247,0.45), inset 0 0 20px rgba(0,255,247,0.08);
+    line-height: 0;
+  }
+
+  canvas { display: block; background: #070212; }
+
+  /* overlays */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: rgba(3, 0, 12, 0.88);
+    text-align: center;
+    padding: 20px;
+    line-height: 1.4;
+  }
+  .overlay.hidden { display: none; }
+  .overlay h2 {
+    font-size: clamp(20px, 4vw, 34px);
+    letter-spacing: 4px;
+    text-transform: uppercase;
+  }
+  .overlay .msg { font-size: 14px; color: #9fd8ff; max-width: 420px; }
+
+  #startScreen h2 { color: var(--neon-cyan); text-shadow: 0 0 10px var(--neon-cyan); }
+  #overScreen  h2 { color: var(--neon-magenta); text-shadow: 0 0 10px var(--neon-magenta); animation: flicker 3s infinite; }
+  #pauseScreen h2 { color: var(--neon-yellow); text-shadow: 0 0 10px var(--neon-yellow); }
+
+  button {
+    font-family: inherit;
+    font-size: 16px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    padding: 10px 28px;
+    background: transparent;
+    color: var(--neon-lime);
+    border: 1px solid var(--neon-lime);
+    cursor: pointer;
+    text-shadow: 0 0 8px var(--neon-lime);
+    box-shadow: 0 0 10px rgba(170,255,0,0.3), inset 0 0 10px rgba(170,255,0,0.1);
+    transition: all .15s;
+  }
+  button:hover {
+    background: rgba(170,255,0,0.12);
+    box-shadow: 0 0 20px rgba(170,255,0,0.6), inset 0 0 14px rgba(170,255,0,0.2);
+    transform: scale(1.05);
+  }
+  button.pink { color: var(--neon-magenta); border-color: var(--neon-magenta);
+    text-shadow: 0 0 8px var(--neon-magenta);
+    box-shadow: 0 0 10px rgba(255,0,230,0.3), inset 0 0 10px rgba(255,0,230,0.1); }
+  button.pink:hover { background: rgba(255,0,230,0.12);
+    box-shadow: 0 0 20px rgba(255,0,230,0.6), inset 0 0 14px rgba(255,0,230,0.2); }
+
+  #controls {
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: #6a86a8;
+    text-align: center;
+    text-transform: uppercase;
+  }
+  #controls b { color: var(--neon-cyan); }
+
+  #muteBtn {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    z-index: 20;
+    font-size: 13px;
+    padding: 6px 14px;
+  }
+
+  /* touch d-pad (shown on touch devices) */
+  #dpad {
+    display: none;
+    grid-template-columns: repeat(3, 54px);
+    grid-template-rows: repeat(3, 54px);
+    gap: 6px;
+  }
+  #dpad div {
+    border: 1px solid var(--neon-cyan);
+    box-shadow: 0 0 8px rgba(0,255,247,0.3);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; color: var(--neon-cyan);
+  }
+  #dpad div:active { background: rgba(0,255,247,0.2); }
+  #dpad .blank { border: none; box-shadow: none; }
+  body.touch #dpad { display: grid; }
+</style>
+</head>
+<body>
+<button id="muteBtn">SOUND: ON</button>
+<div id="wrap">
+  <h1>NEON<span>//</span>SERPENT</h1>
+
+  <div id="hud">
+    <div>SCORE <span class="val" id="score">0</span></div>
+    <div>LEVEL <span class="lvl" id="level">1</span></div>
+    <div>HI-SCORE <span class="hi" id="hiScore">0</span></div>
+  </div>
+
+  <div id="stage">
+    <canvas id="game" width="480" height="480"></canvas>
+
+    <div class="overlay" id="startScreen">
+      <h2>System Boot</h2>
+      <div class="msg">
+        Infiltrate the grid. Consume data nodes.<br>
+        Avoid the firewall and your own trace.<br><br>
+        <b style="color:var(--neon-yellow)">ARROWS / WASD</b> to move &nbsp;·&nbsp; <b style="color:var(--neon-yellow)">P</b> to pause
+      </div>
+      <button id="startBtn">Initiate</button>
+    </div>
+
+    <div class="overlay hidden" id="pauseScreen">
+      <h2>// Paused //</h2>
+      <div class="msg">Press <b>P</b> or the button below to resume the run.</div>
+      <button id="resumeBtn">Resume</button>
+    </div>
+
+    <div class="overlay hidden" id="overScreen">
+      <h2>Connection Lost</h2>
+      <div class="msg" id="finalMsg"></div>
+      <button id="restartBtn" class="pink">Reboot</button>
+    </div>
+  </div>
+
+  <div id="controls">
+    <b>WASD / Arrows</b> move · <b>P</b> pause · <b>M</b> mute · <b>R</b> restart
+  </div>
+
+  <div id="dpad">
+    <div class="blank"></div><div data-dir="up">▲</div><div class="blank"></div>
+    <div data-dir="left">◀</div><div class="blank"></div><div data-dir="right">▶</div>
+    <div class="blank"></div><div data-dir="down">▼</div><div class="blank"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ================= CONFIG ================= */
+const GRID = 24;               // cells per row/col
+const CANVAS = 480;
+const CELL = CANVAS / GRID;
+const BASE_SPEED = 8;          // moves per second at level 1
+const SPEED_STEP = 1.2;        // extra moves/sec per level
+const POINTS_PER_LEVEL = 5;    // food needed to level up
+
+/* ================= STATE ================= */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+let snake, dir, nextDir, food, score, level, speed;
+let state = 'menu';            // menu | playing | paused | over
+let hiScore = parseInt(localStorage.getItem('neonSerpentHi') || '0', 10);
+let lastTick = 0, rafId = null;
+let foodPulse = 0;
+let particles = [];
+
+const ui = {
+  score:   document.getElementById('score'),
+  level:   document.getElementById('level'),
+  hiScore: document.getElementById('hiScore'),
+  start:   document.getElementById('startScreen'),
+  pause:   document.getElementById('pauseScreen'),
+  over:    document.getElementById('overScreen'),
+  finalMsg:document.getElementById('finalMsg'),
+  mute:    document.getElementById('muteBtn'),
+};
+ui.hiScore.textContent = hiScore;
+
+/* ================= AUDIO (Web Audio API, synth only) ================= */
+let audioCtx = null, muted = false, droneOsc = null, droneGain = null;
+
+function ensureAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function beep(freq, dur, type = 'square', vol = 0.15, slideTo = null) {
+  if (muted || !audioCtx) return;
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  gain.gain.setValueAtTime(vol, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(t);
+  osc.stop(t + dur);
+}
+
+const sfx = {
+  eat()    { beep(520, 0.09, 'square', 0.18, 880); },
+  levelUp(){ [440, 554, 659, 880].forEach((f, i) => setTimeout(() => beep(f, 0.14, 'sawtooth', 0.14), i * 90)); },
+  gameOver(){ [660, 440, 330, 220, 110].forEach((f, i) => setTimeout(() => beep(f, 0.22, 'triangle', 0.2, f * 0.6), i * 130)); },
+  pause()  { beep(300, 0.06, 'sine', 0.12); },
+  unpause(){ beep(500, 0.06, 'sine', 0.12); },
+  start()  { [220, 330, 440, 660].forEach((f, i) => setTimeout(() => beep(f, 0.1, 'square', 0.12), i * 70)); },
+};
+
+function startDrone() {
+  if (muted || !audioCtx || droneOsc) return;
+  droneOsc = audioCtx.createOscillator();
+  droneGain = audioCtx.createGain();
+  droneOsc.type = 'sawtooth';
+  droneOsc.frequency.value = 55;
+  droneGain.gain.value = 0.03;
+  const lfo = audioCtx.createOscillator();
+  const lfoGain = audioCtx.createGain();
+  lfo.frequency.value = 0.2;
+  lfoGain.gain.value = 8;
+  lfo.connect(lfoGain).connect(droneOsc.frequency);
+  lfo.start();
+  droneOsc.connect(droneGain).connect(audioCtx.destination);
+  droneOsc.start();
+}
+function stopDrone() {
+  if (droneOsc) { try { droneOsc.stop(); } catch(e) {} droneOsc = null; droneGain = null; }
+}
+
+ui.mute.addEventListener('click', () => {
+  muted = !muted;
+  ui.mute.textContent = 'SOUND: ' + (muted ? 'OFF' : 'ON');
+  if (muted) stopDrone(); else { ensureAudio(); if (state === 'playing') startDrone(); }
+});
+
+/* ================= GAME LOGIC ================= */
+function resetGame() {
+  snake = [{x: 11, y: 12}, {x: 10, y: 12}, {x: 9, y: 12}];
+  dir = {x: 1, y: 0};
+  nextDir = {x: 1, y: 0};
+  score = 0;
+  level = 1;
+  speed = BASE_SPEED;
+  particles = [];
+  placeFood();
+  updateHud();
+}
+
+function placeFood() {
+  do {
+    food = { x: Math.floor(Math.random() * GRID), y: Math.floor(Math.random() * GRID) };
+  } while (snake.some(s => s.x === food.x && s.y === food.y));
+}
+
+function updateHud() {
+  ui.score.textContent = score;
+  ui.level.textContent = level;
+  ui.hiScore.textContent = hiScore;
+}
+
+function step() {
+  dir = nextDir;
+  const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+
+  // wall collision
+  if (head.x < 0 || head.y < 0 || head.x >= GRID || head.y >= GRID) return die();
+  // self collision (tail cell is fine — it moves away — unless we just ate)
+  const checkBody = snake.slice(0, snake.length - (head.x === food.x && head.y === food.y ? 0 : 1));
+  if (checkBody.some(s => s.x === head.x && s.y === head.y)) return die();
+
+  snake.unshift(head);
+
+  if (head.x === food.x && head.y === food.y) {
+    score += level;
+    sfx.eat();
+    spawnParticles(food.x, food.y);
+    const newLevel = Math.floor(score / POINTS_PER_LEVEL) + 1;
+    if (newLevel > level) {
+      level = newLevel;
+      speed = BASE_SPEED + (level - 1) * SPEED_STEP;
+      sfx.levelUp();
+    }
+    placeFood();
+    updateHud();
+  } else {
+    snake.pop();
+  }
+}
+
+function spawnParticles(gx, gy) {
+  for (let i = 0; i < 14; i++) {
+    particles.push({
+      x: gx * CELL + CELL / 2,
+      y: gy * CELL + CELL / 2,
+      vx: (Math.random() - 0.5) * 4,
+      vy: (Math.random() - 0.5) * 4,
+      life: 1,
+      color: Math.random() < 0.5 ? '#ff00e6' : '#00fff7',
+    });
+  }
+}
+
+function die() {
+  state = 'over';
+  sfx.gameOver();
+  stopDrone();
+  if (score > hiScore) {
+    hiScore = score;
+    localStorage.setItem('neonSerpentHi', String(hiScore));
+    updateHud();
+    ui.finalMsg.innerHTML = `New record uploaded: <b style="color:var(--neon-yellow)">${score}</b> — level ${level}.<br>NEON//SERPENT remembers.`;
+  } else {
+    ui.finalMsg.innerHTML = `Data consumed: <b style="color:var(--neon-yellow)">${score}</b> — level ${level}.<br>Best: ${hiScore}. The grid awaits your return.`;
+  }
+  ui.over.classList.remove('hidden');
+}
+
+/* ================= RENDER ================= */
+const hueForLevel = l => (160 + l * 25) % 360; // theme shifts each level
+
+function draw() {
+  ctx.clearRect(0, 0, CANVAS, CANVAS);
+
+  // grid
+  ctx.strokeStyle = 'rgba(0,255,247,0.07)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < GRID; i++) {
+    ctx.beginPath(); ctx.moveTo(i * CELL, 0); ctx.lineTo(i * CELL, CANVAS); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i * CELL); ctx.lineTo(CANVAS, i * CELL); ctx.stroke();
+  }
+
+  const hue = hueForLevel(level);
+
+  // food (pulsing data node)
+  foodPulse += 0.15;
+  const fx = food.x * CELL + CELL / 2, fy = food.y * CELL + CELL / 2;
+  const r = CELL * 0.32 + Math.sin(foodPulse) * 2;
+  ctx.shadowColor = '#ff00e6';
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = '#ff00e6';
+  ctx.beginPath();
+  ctx.arc(fx, fy, Math.max(3, r), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // snake
+  const bodyColor = `hsl(${hue}, 100%, 55%)`;
+  snake.forEach((seg, i) => {
+    const t = i / snake.length;
+    ctx.shadowColor = bodyColor;
+    ctx.shadowBlur = i === 0 ? 18 : 8;
+    ctx.fillStyle = i === 0 ? '#ffffff' : bodyColor;
+    const pad = i === 0 ? 1 : 2 + t * 2;
+    ctx.fillRect(seg.x * CELL + pad, seg.y * CELL + pad, CELL - pad * 2, CELL - pad * 2);
+  });
+  ctx.shadowBlur = 0;
+
+  // eyes on head
+  if (snake[0]) {
+    const h = snake[0];
+    ctx.fillStyle = '#05010d';
+    const ex = h.x * CELL + CELL / 2 + dir.x * 3;
+    const ey = h.y * CELL + CELL / 2 + dir.y * 3;
+    ctx.fillRect(ex - 4, ey - 4, 3, 3);
+    ctx.fillRect(ex + 1, ey - 4, 3, 3);
+  }
+
+  // particles
+  particles = particles.filter(p => p.life > 0);
+  particles.forEach(p => {
+    p.x += p.vx; p.y += p.vy; p.life -= 0.04;
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x, p.y, 3, 3);
+    ctx.globalAlpha = 1;
+  });
+}
+
+/* ================= LOOP ================= */
+function loop(ts) {
+  rafId = requestAnimationFrame(loop);
+  if (state !== 'playing') return;
+  const interval = 1000 / speed;
+  if (ts - lastTick >= interval) {
+    lastTick = ts;
+    step();
+  }
+  draw();
+}
+
+/* ================= CONTROLS ================= */
+const DIRS = {
+  up: {x: 0, y: -1}, down: {x: 0, y: 1}, left: {x: -1, y: 0}, right: {x: 1, y: 0},
+};
+const KEYMAP = {
+  ArrowUp: 'up', KeyW: 'up',
+  ArrowDown: 'down', KeyS: 'down',
+  ArrowLeft: 'left', KeyA: 'left',
+  ArrowRight: 'right', KeyD: 'right',
+};
+
+function setDir(name) {
+  const d = DIRS[name];
+  if (!d) return;
+  // prevent 180° reversal
+  if (d.x === -dir.x && d.y === -dir.y) return;
+  nextDir = d;
+}
+
+document.addEventListener('keydown', e => {
+  if (KEYMAP[e.code]) {
+    e.preventDefault();
+    if (state === 'playing') setDir(KEYMAP[e.code]);
+    return;
+  }
+  if (e.code === 'KeyP' || e.code === 'Space') {
+    e.preventDefault();
+    if (state === 'playing' || state === 'paused') togglePause();
+    else if (state === 'menu') startGame();
+  }
+  if (e.code === 'KeyM') ui.mute.click();
+  if (e.code === 'KeyR' && (state === 'playing' || state === 'paused' || state === 'over')) startGame();
+});
+
+// touch d-pad
+if ('ontouchstart' in window) document.body.classList.add('touch');
+document.querySelectorAll('#dpad div[data-dir]').forEach(el => {
+  el.addEventListener('touchstart', e => {
+    e.preventDefault();
+    if (state === 'playing') setDir(el.dataset.dir);
+  });
+});
+// swipe support on canvas
+let touchStart = null;
+canvas.addEventListener('touchstart', e => { touchStart = e.touches[0]; }, {passive: true});
+canvas.addEventListener('touchend', e => {
+  if (!touchStart) return;
+  const dx = e.changedTouches[0].clientX - touchStart.clientX;
+  const dy = e.changedTouches[0].clientY - touchStart.clientY;
+  if (Math.abs(dx) < 20 && Math.abs(dy) < 20) return;
+  setDir(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+}, {passive: true});
+
+/* ================= STATE TRANSITIONS ================= */
+function startGame() {
+  ensureAudio();
+  sfx.start();
+  resetGame();
+  state = 'playing';
+  ui.start.classList.add('hidden');
+  ui.pause.classList.add('hidden');
+  ui.over.classList.add('hidden');
+  startDrone();
+  lastTick = 0;
+  if (!rafId) rafId = requestAnimationFrame(loop);
+}
+
+function togglePause() {
+  if (state === 'playing') {
+    state = 'paused';
+    sfx.pause();
+    stopDrone();
+    ui.pause.classList.remove('hidden');
+  } else if (state === 'paused') {
+    state = 'playing';
+    sfx.unpause();
+    lastTick = 0;
+    startDrone();
+    ui.pause.classList.add('hidden');
+  }
+}
+
+document.getElementById('startBtn').addEventListener('click', startGame);
+document.getElementById('restartBtn').addEventListener('click', startGame);
+document.getElementById('resumeBtn').addEventListener('click', togglePause);
+
+// initial static frame behind the start screen
+resetGame();
+draw();
+</script>
+</body>
+</html>
